@@ -1,0 +1,40 @@
+# Example program profile (contract: harness/SPEC.md, methods/usine.md).
+# Copy to data/programs/<program-id>.yaml (the file name MUST equal the
+# program id for report-lint's profile lookup). This file is AGENT-FACING
+# context (threat model, wontfix classes, repro hints). The machine-read
+# keys (report_file, sections, lint flags title_limit/cwe_check/zip_required,
+# prefixes, orgs) live in program_meta.<id> in harness.yaml - except
+# h1_weakness_dropdown below, which report-lint reads from THIS file.
+id: ghsa
+label: "GitHub Security Advisory (example)"
+
+# What an attacker is assumed to control, and what is out of scope.
+threat_model:
+  recognized:
+    - "any unauthenticated network peer of the product's public surface"
+  excluded:
+    - "self-DoS without cross-tenant effect"
+    - "requires root on the host"
+  notes: "Example profile; replace with the project's SECURITY.md/policy evidence."
+
+# Bug classes the program refuses (SECURITY.md, past wontfix verdicts):
+# the workers check every claim against this list BEFORE any repro.
+wontfix_classes:
+  - id: self-dos
+    match: "self-DoS without cross-tenant effect"
+    verdict: wontfix
+    evidence: ["<maintainer verdict, issue or advisory URL>"]
+  - id: requires-root
+    match: "requires root on the host"
+    verdict: wontfix
+    evidence: ["<maintainer verdict, issue or advisory URL>"]
+
+# Official repos of the target (clone allowlist for the workers).
+repos: ["org/repo"]
+
+# Target-specific repro tooling hints injected into repro-* prompts.
+repro_hints: []
+
+# Optional, only used by report-lint's CWE check on H1-style programs:
+# list the CWE ids the program's form dropdown offers, e.g.
+# h1_weakness_dropdown: [CWE-79, CWE-89, CWE-22]

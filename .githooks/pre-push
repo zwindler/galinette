@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# pre-push hook: never push undisclosed material where it does not belong.
+#
+# Role of the clone, set by the operator (never by an agent: .git/config is
+# read-only in the worker sandbox):
+#   git config galinette.role instance   (default) a working instance: the
+#       remote must be a private GitHub repo, or vouched for with
+#       `git config galinette.trustRemote true`; added lines outside the
+#       consumer state are scanned for secrets.
+#   git config galinette.role engine     the publishable engine: added lines
+#       and commit messages are scanned for secrets AND the private patterns
+#       (harness/scripts/scrub-patterns.sh private), and the pushed tree must
+#       hold an empty consumer skeleton (check-skeleton.py).
+set -euo pipefail
+
+remote=$1
+url=$2
+ROOT=$(git rev-parse --show-toplevel)
+S="$ROOT/harness/scripts"
+role=$(git config --get galinette.role || echo instance)
+zero=0000000000000000000000000000000000000000
+secrets=$(sh "$S/scrub-patterns.sh" secrets)
+consumer=(':(exclude)data/' ':(exclude)notes/' ':(exclude)archive/' ':(exclude)private-reports/' ':(exclude)public-reports/' ':(exclude)scratch/')
+
+case "$role" in
+  instance|engine) ;;
+  *) echo "pre-push: unknown galinette.role '$role' (instance|engine), push refused" >&2; exit 1 ;;
+esac
+
+if [ "$role" = instance ]; then
+  if ! out=$(cd "$S" && python3 -c 'import sys; from config import push_allowed, repo_root
+ok, why = push_allowed(repo_root(), sys.argv[1], sys.argv[2]); print(why); sys.exit(0 if ok else 1)' "$remote" "$url"); then
+    echo "pre-push: $out" >&2
+    exit 1
+  fi
+else
+  private=$(sh "$S/scrub-patterns.sh" private)
+  if [ -z "$private" ]; then
+    echo "pre-push: engine mode needs the private patterns (.scrub-patterns or \$SCRUB_PATTERNS), push refused" >&2
+    exit 1
+  fi
+fi
+
+fail=0
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue
+  if [ "$rsha" = "$zero" ]; then
+    range=("$lsha" --not "--remotes=$remote")
+  else
+    range=("$rsha..$lsha")
+  fi
+  if [ "$role" = instance ]; then
+    paths=(-- . "${consumer[@]}")
+  else
+    paths=(-- .)
+  fi
+  public_docs=(':(exclude)README.md' ':(exclude)FAQ.md')
+  added=$(git log -p --no-color --no-ext-diff --format= "${range[@]}" "${paths[@]}" | grep '^+' | grep -v '^+++' || true)
+  if printf '%s\n' "$added" | grep -nE "$secrets" >&2; then
+    echo "pre-push: secret pattern in the lines pushed to $rref (above), push refused" >&2
+    fail=1
+  fi
+  if [ "$role" = engine ]; then
+    added_code=$(git log -p --no-color --no-ext-diff --format= "${range[@]}" -- . "${public_docs[@]}" | grep '^+' | grep -v '^+++' || true)
+    if printf '%s\n' "$added_code" | grep -niE "$private" >&2; then
+      echo "pre-push: private pattern in the lines pushed to $rref (above), push refused" >&2
+      fail=1
+    fi
+    if git log --format='%h %B' "${range[@]}" | grep -niE "$private" >&2; then
+      echo "pre-push: private pattern in a commit message pushed to $rref (above), push refused" >&2
+      fail=1
+    fi
+    python3 "$S/check-skeleton.py" --rev "$lsha" >&2 || fail=1
+  fi
+done
+exit "$fail"

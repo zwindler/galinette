@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# pre-commit hook: regenerates the kanban (only kept view, 2026-12-02).
+set -euo pipefail
+
+ROOT=$(git rev-parse --show-toplevel)
+if [ -f "$ROOT/harness/scripts/kanban.py" ]; then
+    python3 "$ROOT/harness/scripts/kanban.py"
+fi
+
+# Systematic lint of modified reports (feedback/002/003):
+# blocks the commit on any FAIL (format, internal refs, signature characters).
+if [ -f "$ROOT/harness/scripts/report-lint.py" ]; then
+    python3 "$ROOT/harness/scripts/report-lint.py" --changed --quiet || {
+        echo "report-lint --changed failed: fix the FAILs above before committing" >&2
+        exit 1
+    }
+fi
+
+git add "$ROOT/data/export" 2>/dev/null || true

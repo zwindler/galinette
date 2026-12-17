@@ -1,0 +1,40 @@
+# Example HackerOne-style program profile (copy to data/programs/<program-id>.yaml
+# and pair it with program_meta.<program-id> in harness.yaml).
+#
+# report-lint.py checks the headings listed in program_meta.<id>.sections.
+# For the standard hackerone.md format use:
+#   report_file: hackerone.md
+#   sections: [Affected Component, Weakness, CVSS v3.1 - HackerOne UI, Title, Description, Impact]
+#   title_limit: 150
+#   cwe_check: true
+#   zip_required: true
+id: h1-example
+label: "HackerOne example"
+
+repos: ["org/repo"]
+
+threat_model:
+  recognized:
+    - "framework-level security boundary bypasses in code maintained by the target repositories"
+  excluded:
+    - "issues only in third-party dependencies"
+    - "experimental/opt-in features explicitly marked as such"
+    - "untrusted user content passed to an explicitly unsanitized sink"
+  notes: "Replace with the program's public policy or Security.md evidence."
+
+# Add entries only with concrete evidence (maintainer verdict, issue, advisory):
+# wontfix_classes:
+#   - id: class-id
+#     match: "condition that matches the class"
+#     verdict: wontfix
+#     evidence: ["https://..."]
+wontfix_classes: []
+
+repro_hints:
+  - "Prefer a unit test exercising the real code path on a disposable checkout at the audited commit."
+  - "Never run live tests against shared or production infrastructure."
+
+# Optional: list the CWE ids offered by the HackerOne Weakness dropdown. When
+# present, report-lint rejects a draft CWE absent from this list (unless the
+# draft documents it as unavailable in the form).
+h1_weakness_dropdown: [CWE-22, CWE-79, CWE-89, CWE-200, CWE-284, CWE-863, CWE-918]

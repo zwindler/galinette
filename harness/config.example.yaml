@@ -1,0 +1,243 @@
+# Example harness config - copy as `harness.yaml` at the root of the consuming
+# repo. Everything context-dependent lives here, never in harness/.
+
+# Disclosure programs recognized by findings.py (key -> displayed label).
+# Adapt to your channels: bounty programs, GHSA, internal tickets...
+programs:
+  internal: "Internal ticket"
+  ghsa: "GitHub Security Advisory"
+
+# id-finding -> program heuristic (first prefix that matches, in file
+# order). Ex: "app-" -> internal.
+program_prefixes:
+  app: internal
+
+# Fallback when no prefix matches. Must be a key of `programs`.
+program_default: internal
+
+# Optional per-program metadata, consumed by queue.py (report file, routing
+# slugs), report-lint.py (required report sections) and kanban (labels,
+# colors, github orgs). Everything here is YOUR context: galinette ships none.
+program_meta:
+  ghsa:
+    label: "GitHub Security Advisory"
+    report_file: ghsa.md
+    sections: [Summary, Steps to reproduce, Impact]
+    # report-lint behavior flags (defaults: title_limit=150, cwe_check=true,
+    # zip_required=true); advisory form = self-contained draft, no zip/CWE:
+    title_limit: null
+    cwe_check: false
+    zip_required: false
+    prefixes: [ghsa]
+    orgs: [your-github-org]   # orgs recognized in finding component fields
+    # Program profile keys read by admission/CE/repro prompts and report-lint:
+    # threat_model, wontfix_classes, repro_hints. A consumer may instead keep
+    # profiles in data/programs/<program>.yaml (merged under program_meta by
+    # config.program_profile()); see data/programs/ghsa.yaml and
+    # data/programs/hackerone.example.yaml for the mapping form.
+    # threat_model: {recognized: ["..."], excluded: ["..."], notes: "..."}
+    # wontfix_classes:
+    #   - id: class-id
+    #     match: "pattern / condition"
+    #     verdict: wontfix
+    #     evidence: ["<maintainer verdict, issue or advisory URL>"]
+    # repro_hints: ["..."]
+    infra_hint: "none"        # optional: label for the human/kanban infra gate
+  internal:
+    label: "Internal ticket"
+    report_file: report.md
+    sections: [Summary, Steps to reproduce, Impact]
+  # HackerOne-style example (pair with data/programs/<id>.yaml):
+  # h1-example:
+  #   label: "HackerOne example"
+  #   report_file: hackerone.md
+  #   sections: [Affected Component, Weakness, CVSS v3.1 - HackerOne UI, Title, Description, Impact]
+  #   title_limit: 150
+  #   cwe_check: true
+  #   zip_required: true
+  #   prefixes: [h1x]
+  #   orgs: [your-github-org]
+  #   infra_hint: "local-node"
+
+# --- factory lanes -------------------------------------------------------
+# One ACP worker per lane (`usine-acp.sh up`). All lanes come defined but
+# paused: set `paused: false` on the ones you want to consume tasks.
+#
+# Task types route to same-named lanes by default (TYPE_LANE): ce->ce,
+# intake/promptgen/ideate->r0; other types follow `routing:` below (default
+# pool). `intake`/`promptgen` need the `r0` lane and `ce` needs the `ce` lane
+# (or an explicit routing.types override). `queue.py add` warns when the
+# routed lane is not defined here.
+#
+# INVARIANT: the `ce` (counter-expertise) lane MUST resolve to a DIFFERENT
+# author than the audit lanes (ce_author != author, see authors:/author_aliases:
+# below). With the same model on every lane, the first ce-* task self-blocks
+# on that invariant. The ce lane below uses `devin` as a separate built-in
+# runtime; replace it with another model/runtime available to you.
+lanes:
+  r0:
+    runtime: vibe        # key of `runtimes:` below, a built-in (vibe, devin, opencode), or any binary on PATH
+    model: ""            # empty = runtime default model
+    paused: true
+  r1:
+    runtime: vibe        # key of `runtimes:` below, a built-in (vibe, devin, opencode), or any binary on PATH
+    model: ""            # empty = runtime default model
+    paused: true
+    # window: r1         # tmux window name (default: the lane name)
+    # mode: auto-approve # approval mode override (default: the runtime's)
+    # time_limit: 9000   # per-task wall-clock limit, seconds (0 = none)
+    # max_tokens: 0      # per-task token budget (0 = lane default)
+    # fallback: [{runtime: devin, model: ""}]  # tried if the main runtime is missing or its quota is exhausted
+    # Provider quota/rate-limit errors (HTTP 429, provider.quota/go-limit,
+    # usage-limit messages) are classified as quota: acp-worker tries the
+    # fallbacks then requeues the task without consuming an attempt. If the
+    # quota is shared by every model of one subscription, put a fallback on
+    # another provider or a free model instead of another model of the same one.
+  ce:
+    runtime: devin       # MUST differ in author from the audit lanes
+    model: ""
+    paused: true
+  # Example: run the auditor lane on opencode instead of vibe. Get canonical
+  # provider/model IDs with `opencode models` (after `opencode auth login`).
+  # r1:
+  #   runtime: opencode
+  #   model: opencode-go/deepseek-v4.1-flash
+  #   paused: true
+
+# Interactive session (tmux window 0): a TUI, NOT the ACP server. When the
+# runtime's `cmd` is an ACP server (e.g. [vibe-acp] above or [opencode, acp]),
+# set `interactive.cmd` to the TUI command ([vibe], [opencode]). `--model` is
+# appended only when the runtime declares model_flag: true; otherwise the
+# model comes from the runtime's own config. `usine-acp.sh check` refuses an
+# ACP server command and verifies the interactive binary.
+interactive:
+  runtime: vibe
+  cmd: [vibe]
+  # model: ""
+  # yolo: false          # auto-approve for the interactive session (vibe only)
+  # Opencode example (TUI command, NOT the ACP server `opencode acp`):
+  # runtime: opencode
+  # cmd: [opencode]
+
+# Custom runtime registry, merged over the built-ins (vibe, devin, opencode). An
+# unknown runtime name falls back to a binary of the same name on PATH.
+#
+# Model names are runtime-specific: `usine-acp.sh check` probes each lane and
+# prints the models the runtime actually accepts ("UNKNOWN MODEL (available:
+# ...)" lists them). A model can resolve OK at check time yet die at the first
+# real prompt if it sits behind the runtime's provider safeguards (e.g. the
+# devin built-in only serves its own model family) - prefer a model from the
+# same family as the runtime's default.
+runtimes:
+  vibe:
+    cmd: [vibe-acp]              # resolved on PATH when bare
+    mode: auto-approve
+    model: mistral-large-4-0     # default model for lanes using this runtime
+    model_flag: false            # true = pass --model <model> on the CLI
+    key_env: MISTRAL_API_KEY     # env var holding the API key, if any
+  # opencode:
+  #   # native ACP server; authenticate once with `opencode auth login` and
+  #   # list model IDs with `opencode models`
+  #   cmd: [opencode, acp]       # ACP stdio server; interactive.cmd uses [opencode]
+  #   mode: auto-approve
+  #   model: opencode-go/deepseek-v4.1-flash   # example ID from `opencode models`
+  #   model_flag: false          # model is passed via the ACP configOption, not --model
+
+# Task routing: default destination for `auto` tasks, and the pool of
+# equivalent auditor lanes sharing audit/repro/report tasks.
+routing:
+  default: auto        # auto | a lane name
+  pool: [r1]
+  # programs:          # optional per-program destination overrides
+  #   ghsa: r1
+  # types:             # optional per-type lane overrides (factory or custom)
+  #   ce: ce
+  #   my-type: r1
+
+# Custom task types accepted by `queue.py add --type` (extensibility for
+# personal scripts; route them via routing.types above or --lane).
+# extra_types: [my-type]
+
+# Worker -> interactive session notifications: every `done`/`block` appends a
+# notice (data/worker-notices.jsonl) that the interactive session's Stop hook
+# injects to the user. Optional lane/type filters.
+worker_notices:
+  enabled: true
+  lanes: []      # empty = all worker lanes; e.g. [r1]
+  types: []      # empty = all task types; e.g. [repro, ce, report]
+  max_shown: 12  # max notices shown per injection
+
+# --- worker behavior -----------------------------------------------------
+# Extra post-task hooks run by acp-worker.py after each task, in addition to
+# the built-in queue.py admit-sync / repro-sync. Each name must exist as
+# harness/scripts/<name>.py (run via python) or another file (executed).
+# Default [] keeps local-only instances and non-GitHub remotes working; enable
+# git-push.py only when you want workers to push to a private GitHub repo (or a
+# remote explicitly trusted with `git config galinette.trustRemote true`).
+# `usine-acp.sh check` verifies the push target when git-push.py is enabled.
+post_hooks: []              # e.g. [git-push.py] on a private GitHub instance
+
+# --- worker sandbox --------------------------------------------------------
+# Runs each lane's ACP runtime (and everything the agent launches) inside
+# bubblewrap (Linux, package `bubblewrap`). The worker itself stays outside.
+# Inside: $HOME is an empty tmpfs (~/.ssh, ~/.kube, ~/.config/gh, cloud creds
+# invisible), /tmp and /run/user/<uid> are private (no tmux, ssh-agent or
+# systemd --user socket), docker/podman sockets are masked, the environment is
+# an allowlist, the repo is read-only except `repo_rw`, and .git is writable
+# for commits but .git/config and .git/hooks are read-only.
+# Fail closed: a lane whose sandbox cannot be built does not run.
+# `usine-acp.sh check` runs a probe inside each lane's sandbox.
+# A lane key `sandbox:` (dict, or just the kind) replaces the keys given here.
+# Mixing sandboxed and `none` lanes: the `none` ones can rewrite harness.yaml.
+sandbox:
+  kind: none              # none | bwrap
+  # share_net: true       # the runtime must reach its LLM API
+  # repo_rw: [data, notes, private-reports, public-reports, archive, scratch]
+  # ro_paths:             # runtime binaries/config hidden by the empty $HOME
+  #   - ~/.local/bin
+  #   - ~/.local/share/uv  # e.g. uv-installed runtimes and their python
+  # rw_paths:             # runtime state the runtime must write (sessions, logs)
+  #   - ~/.vibe
+  #   - ~/.cache/go-build # keep the Go build cache across tasks
+  # env: [GOPATH, GOFLAGS] # extra env var names passed through (key_env always is)
+  # mask_paths: []        # extra sockets/dirs to hide
+# Per lane, e.g. a repro lane that also needs the Go module cache:
+#   lanes:
+#     repro:
+#       sandbox: {kind: bwrap, ro_paths: [~/.local/bin, ~/go/pkg/mod]}
+# Automatic disk relief when the disk gets full (built into acp-worker.py):
+disk_relief: {docker_prune: false, go_clean_cache: true, runs_max_age_days: 30}
+# Author identity: the CE invariant `ce_author != author` needs distinct
+# values per model/lane. author_aliases maps runtime model tags -> author id.
+authors: [alice]
+author_aliases:
+  mistral-large-4-0: alice
+  # swe-2-x: alice-r1
+# Optional per-type routing overrides (types -> lane):
+# routing:
+#   types: {ce: ce, repro: r1, watch: r0}
+
+# --- sources: local clones of audit targets -------------------------------
+# Used by reaudit.py and the watch-* scripts to resolve org/repo -> clone dir.
+# sources.repos wins; otherwise auto-discovery scans sources.root (depth 2)
+# for .git dirs whose origin URL normalizes to org/repo.
+sources:
+  root: ""        # directory holding your clones (default: repo parent)
+  repos: {}       # {"org/repo": "/abs/path/to/clone"}
+
+# --- watchers (optional, run from cron; see harness/methods/watch-*.md) ----
+# Watchers only READ claims/findings and enqueue `watch` tasks; they never
+# create findings/submissions and never auto-revive claims.
+watchers:
+  ghsa_repos: []          # ["org/repo", ...] to diff GitHub advisories on
+  k8s_cve_feed: true      # watch the official kubernetes CVE feed (postmortem only)
+  baseline_date: "2026-12-09"   # pre-baseline advisories/CVEs are recorded silently
+  chain_threshold: 7.0         # min chain score to enqueue the watch task
+  chain_verify_threshold: 7.0    # min score for an automatic chain-verify task
+  chain_verify_limit: 5           # max chain-verify tasks per run
+  chain_top: 200                 # max chains kept in chain-candidates.json
+  chain_stale_days: 60           # ref older than this + untouched files = STALE
+  # chain_rules: [...]           # optional override of the default chain rules
+# Per-target reaudit baselines (reaudit.py diff --from falls back to these):
+# audit_baselines:
+#   org/repo: {commit: "<sha>"}   # or {date: "YYYY-MM-DD"}

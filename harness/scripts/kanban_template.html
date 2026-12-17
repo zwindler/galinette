@@ -1,0 +1,1303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findings kanban</title>
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --hair: #e1e0d9;
+  --rule: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --wash: rgba(11,11,11,0.04);
+  --good: #0ca30c;
+  --warn: #fab219;
+  --serious: #ec835a;
+  --crit: #d03b3b;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+  --shadow: 0 1px 2px rgba(11,11,11,0.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --plane: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --hair: #2c2c2a;
+    --rule: #383835;
+    --border: rgba(255,255,255,0.10);
+    --wash: rgba(255,255,255,0.06);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --hair: #2c2c2a;
+  --rule: #383835;
+  --border: rgba(255,255,255,0.10);
+  --wash: rgba(255,255,255,0.06);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --shadow: none;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+a { color: var(--s1); }
+a.subref { text-decoration: none; border-bottom: 1px dotted var(--s1); }
+a.subref:hover { text-decoration: underline; }
+
+/* ---------- layout ---------- */
+.app { display: flex; flex-direction: column; height: 100vh; }
+header.top {
+  display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  padding: 18px 24px 0;
+}
+h1 { font-size: 18px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+.gen { color: var(--muted); font-size: 12px; }
+.spacer { flex: 1; }
+.btn {
+  font: inherit; font-size: 12px; color: var(--ink-2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer;
+}
+.btn:hover { background: var(--wash); }
+.btn[aria-pressed="true"] { color: var(--ink); border-color: var(--rule); background: var(--wash); }
+.flag { color: var(--s2); font-weight: 500; }
+
+/* ---------- stat tiles ---------- */
+.tiles { display: flex; gap: 10px; flex-wrap: wrap; padding: 14px 24px 0; }
+.tile {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 14px; min-width: 116px; box-shadow: var(--shadow);
+}
+.tile .label { color: var(--ink-2); font-size: 11px; }
+.tile .value { font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+.tile .sub { color: var(--muted); font-size: 11px; }
+
+/* ---------- human waiting strip ---------- */
+#humangate { padding: 0 24px; }
+.gate {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 10px 0 0; padding: 8px 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: var(--shadow); font-size: 12px;
+}
+.gate-label { color: var(--ink); font-weight: 600; }
+.gate-kind { color: var(--muted); }
+.gate .b { cursor: help; }
+
+/* ---------- tabs ---------- */
+.tabs { display: flex; gap: 2px; padding: 16px 24px 0; border-bottom: 1px solid var(--hair); }
+.tab {
+  font: inherit; font-size: 13px; background: none; border: 0; cursor: pointer;
+  color: var(--ink-2); padding: 8px 12px; border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--s1); font-weight: 500; }
+.tab .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- filters ---------- */
+.filters {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 12px 24px; border-bottom: 1px solid var(--hair);
+}
+.search {
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 10px; min-width: 230px;
+}
+.search::placeholder { color: var(--muted); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 12px; color: var(--ink-2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 10px; cursor: pointer;
+}
+.chip:hover { background: var(--wash); }
+.chip[aria-pressed="true"] { color: var(--ink); border-color: var(--rule); background: var(--wash); }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
+.chip .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip.off { opacity: 0.45; }
+.sel {
+  font: inherit; font-size: 12px; color: var(--ink-2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 8px;
+}
+.fsep { width: 1px; height: 20px; background: var(--hair); }
+
+/* ---------- views ---------- */
+main { flex: 1; min-height: 0; overflow: auto; }
+.view { display: none; }
+.view.on { display: block; }
+.pad { padding: 20px 24px 40px; }
+.empty { color: var(--muted); font-size: 13px; padding: 24px; }
+
+/* ---------- kanban ---------- */
+.board { display: flex; gap: 14px; padding: 16px 24px 32px; align-items: flex-start; min-height: 100%; }
+.col { flex: none; width: 272px; display: flex; flex-direction: column; gap: 8px; }
+.col.collapsed { width: 44px; }
+.col-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 2px 8px; border-bottom: 1px solid var(--hair);
+  position: sticky; top: 0; background: var(--plane); z-index: 2;
+}
+.col-head .name { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.col-head .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.col.collapsed .col-head { flex-direction: column; }
+.col.collapsed .name { writing-mode: vertical-rl; text-transform: none; font-weight: 500; }
+.col.collapsed .cards { display: none; }
+.cards { display: flex; flex-direction: column; gap: 8px; }
+.col-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
+
+.card {
+  text-align: left; width: 100%; font: inherit; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 11px; display: block;
+  box-shadow: var(--shadow);
+  border-left: 3px solid var(--pc, var(--rule));
+}
+.card:hover { border-color: var(--rule); border-left-color: var(--pc, var(--rule)); }
+.card:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.card .cid { font-size: 11px; color: var(--muted); }
+.card .ctitle {
+  font-size: 13px; line-height: 1.35; margin: 3px 0 7px; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card .ccomp {
+  font-size: 11px; color: var(--ink-2); margin: -4px 0 7px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.badges { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.b {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; line-height: 1.6; padding: 0 6px; border-radius: 4px;
+  border: 1px solid var(--border); color: var(--ink-2); background: var(--wash);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.b .sw { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+.b.plain { background: none; }
+.b.score { font-weight: 600; color: var(--ink); }
+.b.dup { border-color: var(--crit); color: var(--crit); }
+.b.dupof-lost { border-color: var(--crit); color: var(--crit); }
+.b.dupof-void { border-color: var(--muted); color: var(--muted); }
+.b.dupof-unk { border-color: var(--warn); color: var(--warn); }
+/* flow state (kanban.py flow_states): who has the hand on the finding */
+.card.flow-toi, .row.flow-toi { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.card.flow-orpheline, .row.flow-orpheline { outline: 2px dashed var(--crit); outline-offset: -2px; }
+.b.flow-toi { border-color: var(--warn); color: var(--ink); background: color-mix(in srgb, var(--warn) 28%, transparent); font-weight: 600; }
+.b.flow-orpheline { border-color: var(--crit); color: var(--crit); font-weight: 600; }
+.b.flow-en_cours { border-color: var(--s1); color: var(--s1); }
+
+/* ---------- lists ---------- */
+.rowlist { display: flex; flex-direction: column; gap: 8px; max-width: 980px; }
+.row {
+  display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; font: inherit;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 11px 13px; cursor: pointer; box-shadow: var(--shadow);
+  border-left: 3px solid var(--pc, var(--rule));
+}
+.row:hover { border-color: var(--rule); border-left-color: var(--pc, var(--rule)); }
+.row .main { flex: 1; min-width: 0; }
+.row .rtitle { font-size: 13px; color: var(--ink); margin: 2px 0 6px; }
+.section-title { font-size: 13px; font-weight: 600; margin: 22px 0 10px; }
+.section-title:first-child { margin-top: 0; }
+.hint { color: var(--muted); font-size: 12px; margin: 0 0 14px; max-width: 70ch; }
+
+/* ---------- stats ---------- */
+table.stats { border-collapse: collapse; font-size: 13px; max-width: 880px; width: 100%; }
+table.stats th, table.stats td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--hair); }
+table.stats th:first-child, table.stats td:first-child { text-align: left; }
+table.stats thead th { color: var(--ink-2); font-weight: 500; font-size: 12px; }
+table.stats td { font-variant-numeric: tabular-nums; }
+table.stats tfoot td { font-weight: 600; border-bottom: 0; }
+.barrow { display: grid; grid-template-columns: 180px 1fr 44px; gap: 12px; align-items: center; margin-bottom: 7px; max-width: 700px; }
+.barrow .lab { font-size: 12px; color: var(--ink-2); }
+.bartrack { display: block; height: 10px; }
+.bar { display: block; height: 10px; border-radius: 4px; background: var(--pc, var(--s1)); }
+.barrow .val { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ---------- drawer ---------- */
+.backdrop {
+  position: fixed; inset: 0; background: rgba(11,11,11,0.32); z-index: 40;
+}
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100%);
+  background: var(--surface); border-left: 1px solid var(--border);
+  z-index: 41; overflow: auto; padding: 22px 26px 60px;
+}
+.drawer h2 { font-size: 16px; line-height: 1.4; margin: 6px 0 10px; font-weight: 600; }
+.drawer .did { font-size: 12px; color: var(--muted); }
+.dclose { position: absolute; top: 14px; right: 18px; }
+.dfield { margin: 16px 0 0; }
+.dfield .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px; }
+.dfield .v { font-size: 13px; color: var(--ink); }
+.dfield .v p { margin: 0 0 6px; }
+.dfield .v ul { margin: 0 0 6px; padding-left: 18px; }
+.dfield .v code {
+  font-size: 12px; background: var(--wash); border: 1px solid var(--border);
+  border-radius: 3px; padding: 0 3px;
+}
+.drule { height: 1px; background: var(--hair); margin: 20px 0 4px; }
+.sub-item {
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+  margin-bottom: 6px; font-size: 12px;
+}
+.sub-item .line1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sub-item .notes { color: var(--ink-2); margin-top: 4px; }
+.formula { font-size: 12px; color: var(--ink-2); }
+.formula .t { display: flex; justify-content: space-between; max-width: 340px; padding: 2px 0; }
+.formula .t span:last-child { font-variant-numeric: tabular-nums; }
+.formula .tot { border-top: 1px solid var(--hair); margin-top: 4px; padding-top: 4px; color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>Findings kanban</h1>
+    <span class="gen" id="gen"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="theme" type="button">Theme</button>
+  </header>
+
+  <div class="tiles" id="tiles" style="display:none"></div>
+  <div id="humangate"></div>
+
+  <div class="tabs" id="tabs" role="tablist">
+    <button class="tab" role="tab" data-view="board" aria-selected="true">Kanban <span class="n" id="n-board"></span></button>
+    <button class="tab" role="tab" data-view="entest" aria-selected="false">In test <span class="n" id="n-entest"></span></button>
+    <button class="tab" role="tab" data-view="human" aria-selected="false">Human <span class="n" id="n-human"></span></button>
+    <button class="tab" role="tab" data-view="todo" aria-selected="false">To do <span class="n" id="n-todo"></span></button>
+    <button class="tab" role="tab" data-view="watch" aria-selected="false">Monitoring <span class="n" id="n-watch"></span></button>
+    <button class="tab" role="tab" data-view="chains" aria-selected="false">Chains <span class="n" id="n-chains"></span></button>
+    <button class="tab" role="tab" data-view="stats" aria-selected="false">Stats</button>
+  </div>
+
+  <div class="filters" id="filters">
+    <input class="search" id="q" type="search" placeholder="Filter (id, title, component, impact)" autocomplete="off">
+    <span class="fsep"></span>
+    <span id="progchips" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+    <button class="btn" id="splitghsa" type="button" aria-pressed="false" title="Split GHSA by OSS project">GHSA &gt; projects</button>
+    <span class="fsep"></span>
+    <select class="sel" id="fin">
+      <option value="">All final statuses</option>
+      <option value="open">Still open</option>
+      <option value="closed">With final status</option>
+    </select>
+    <span class="spacer"></span>
+    <span class="gen" id="matchinfo"></span>
+  </div>
+
+  <main>
+    <section class="view on" id="view-board"><div class="board" id="board"></div></section>
+    <section class="view" id="view-entest"><div class="pad" id="entest"></div></section>
+    <section class="view" id="view-human"><div class="pad" id="human"></div></section>
+    <section class="view" id="view-todo"><div class="pad" id="todo"></div></section>
+    <section class="view" id="view-watch"><div class="pad" id="watch"></div></section>
+    <section class="view" id="view-chains"><div class="pad" id="chains"></div></section>
+    <section class="view" id="view-stats"><div class="pad" id="stats"></div></section>
+  </main>
+</div>
+
+<script id="payload" type="application/json">__KANBAN_DATA__</script>
+<script>
+"use strict";
+const RAW_PRIV = JSON.parse(document.getElementById("payload").textContent);
+let RAW = RAW_PRIV;
+
+const fmtTok = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)}G` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`;
+
+/* ---------- registries: everything user-specific comes from harness.yaml
+   (programs + program_meta, injected as RAW.programs_ui). Nothing hardcoded. */
+const PUI = RAW.programs_ui || {};
+const ALL_SLOTS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)",
+                   "var(--s5)", "var(--s6)", "var(--s7)", "var(--s8)"];
+const PROGRAM_LABEL = {};
+for (const p of Object.keys(PUI)) PROGRAM_LABEL[p] = PUI[p].label || p;
+function progLabel(p) { return (PUI[p] && PUI[p].label) || p || "no program"; }
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
+/* stable color per program id (hash over the slots): adding a program
+   never repaints the others */
+function progColor(p) {
+  const key = String(p || "").startsWith("ghsa:") ? "ghsa" : p;
+  return ALL_SLOTS[hashStr(String(key)) % ALL_SLOTS.length];
+}
+function knownOrgs() {
+  const s = new Set();
+  for (const p of Object.values(PUI)) (p.orgs || []).forEach(o => s.add(String(o).toLowerCase()));
+  return s;
+}
+/* project grouping for ghsa: repo in component if its org is declared in
+   program_meta orgs, else the finding id prefix */
+function projOf(f) {
+  const comp = String(f.component || "").toLowerCase();
+  let m = comp.match(/github\.com\/([a-z0-9_.-]+\/[a-z0-9_.-]+)/);
+  if (!m) m = comp.match(/\b([a-z0-9_.-]+\/[a-z0-9_.-]+)/);
+  if (m && knownOrgs().has(m[1].split("/")[0])) return m[1].split("/")[1];
+  return String(f.id || "").split("-")[0] || "other";
+}
+function pkeyOf(f) {
+  return f.program === "ghsa" ? "ghsa:" + projOf(f) : (f.program || "no program");
+}
+function pkeyLabel(k) {
+  return k.startsWith("ghsa:") ? k.slice(5) : progLabel(k);
+}
+
+const COLUMNS = [
+  ["candidat", "Candidate"],
+  ["redaction", "Counter-expertise"],   /* contre_expertise (+ legacy rapport/draft/confirme) */
+  ["pret", "Ready"],
+  /* family: a single card (the primary) - the instances are
+     filtered by kanban.py, never displayed alone */
+  ["envoye", "Sent"],
+  ["triage", "Triage"],
+  ["accepte", "Accepted (embargo)"],
+  ["fixe", "Accepted (fixed)"],
+  ["doublon", "Duplicates"],
+  ["refuse", "Refused"],
+  ["hold", "Waiting"]
+];
+const TODO_STATUS = new Set(["candidat", "contre_expertise", "pret"]);
+/* a `pret` instance whose primary is displayed has no individual
+   work left: its fate is tied to the primary's submission -> excluded
+   from the "what to do" queue. An orphan instance (primary absent
+   from the kanban) stays in the todo: anomaly to handle. */
+const todoItem = it => TODO_STATUS.has(it.f.status) &&
+  !(it.f.family_role === "instance" && it.f.status === "pret" &&
+    FAMILY_PRIMARY[it.f.family]);
+/* submitted then closed: the never-submitted closed findings (non-security)
+   are excluded from the payload by kanban.py: they never arrive here.
+   Split into two columns:
+   - doublon: closed as duplicate of a real or in-progress original
+     (triaged/new/pending/resolved..., or unknown outcome)
+   - refuse  : wontfix, informative, withdrawn, spam, and "informative
+     duplicate" (the original fell back informative/wontfix) */
+const isPushed = it => it.subs.length > 0;
+/* true if all the duplicate submissions point to an original that
+   fell back void (informative/wontfix/n-a): "informative duplicate" -> refuse.
+   Without a known duplicate_of_status, the duplicate stays in "duplicates". */
+function dupIsVoid(it) {
+  const subs = it.subs.filter(s => s.duplicate_of_status);
+  return subs.length > 0 && subs.every(s => dupTone(s.duplicate_of_status) === "void");
+}
+/* status -> kanban column:
+   - redaction: the three drafting states are merged
+   - accepte: triage whose favorable verdict is already known but not public */
+const colKey = it => {
+  const s = it.f.status;
+  const fin = it.f.final_status;
+  if (s === "ferme" && isPushed(it)) {
+    if (fin === "accepted" || fin === "bounty") return "accepte";
+    if (fin === "fixed") return "fixe";
+    if (fin === "duplicate") return dupIsVoid(it) ? "refuse" : "doublon";
+    return "refuse";
+  }
+  if (s === "rapport" || s === "contre_expertise" || s === "draft" || s === "confirme") return "redaction";
+  if (s === "triage" && (fin === "accepted" || fin === "fixed" || fin === "bounty")) return "accepte";
+  return s;
+};
+
+const FINAL = {
+  accepted:    { label: "accepted",    tone: "good",  icon: "✓" },
+  fixed:       { label: "fixed",       tone: "good",  icon: "✓" },
+  bounty:      { label: "bounty",      tone: "good",  icon: "✓" },
+  duplicate:   { label: "duplicate",   tone: "crit",  icon: "✕" },
+  wontfix:     { label: "wontfix",     tone: "crit",  icon: "✕" },
+  spam:        { label: "spam",        tone: "crit",  icon: "✕" },
+  withdrawn:   { label: "withdrawn",   tone: "mut",   icon: "-" },
+  informative: { label: "informative", tone: "mut",   icon: "i" }
+};
+const TONE = { good: "var(--good)", crit: "var(--crit)", mut: "var(--muted)",
+               warn: "var(--warn)", serious: "var(--serious)" };
+
+/* outcome of the ORIGINAL report whose submission is our duplicate:
+   lost = the original was accepted/triaged (bounty lost in a duel),
+   void = informative/wontfix (we would have had nothing),
+   unk  = new/pending/unknown */
+function dupTone(st) {
+  const s = String(st || "").toLowerCase();
+  if (/triaged|accept|bounty|resolved|fix|cve/.test(s)) return "lost";
+  if (/informative|wontfix|n\/a|not applicable|spam/.test(s)) return "void";
+  return "unk";
+}
+/* card badge: outcome of the ORIGINAL report whose submission is our
+   duplicate. lost > unk > void if several duplicate submissions. */
+function dupFateBadge(it) {
+  const pairs = it.subs.filter(s => s.duplicate_of_status)
+                      .map(s => [s.duplicate_of_status, dupTone(s.duplicate_of_status)]);
+  if (!pairs.length) return "";
+  const order = { lost: 0, unk: 1, void: 2 };
+  pairs.sort((a, b) => order[a[1]] - order[b[1]]);
+  const st = pairs[0][0], tone = pairs[0][1];
+  const meta = {
+    lost: ["dupof-lost", "the original was accepted/triaged: real bug for the program, lost the duel"],
+    unk:  ["dupof-unk",  "outcome of the original still unknown (new / pending review)"],
+    void: ["dupof-void", "the original is informative: the program does not consider this a bug"]
+  }[tone];
+  return `<span class="b ${meta[0]}" title="${esc(meta[1])}">orig: ${esc(st)}</span>`;
+}
+
+/* ---------- utilities ---------- */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+/* owner/repo of a finding: component field (known orgs) else
+   id prefix -> known repo */
+function ghRepoOf(f) {
+  const comp = String((f && f.component) || "").toLowerCase();
+  const m = comp.match(/(?:github\.com\/)?([a-z0-9_.-]+)\/([a-z0-9_.-]+)/);
+  if (m && knownOrgs().has(m[1])) return m[1] + "/" + m[2];
+  return "";
+}
+/* External URL of a submission: explicit s.url else derived from
+   reference (VULN- -> MSRC, #id h1-* -> HackerOne, GHSA -> advisory,
+   issue/PR -> k/k). null if nothing derivable. */
+function safeUrl(u) {
+  return /^https?:\/\//i.test(String(u || "")) ? u : "#";
+}
+function subLink(s, f) {
+  if (s.url) return safeUrl(s.url);
+  const ref = String(s.reference || "");
+  let m = ref.match(/VULN-\d+/i);
+  if (m) return "https://msrc.microsoft.com/report/vulnerability/" + m[0].toUpperCase();
+  if ((s.program || "").startsWith("h1-") && (m = ref.match(/#(\d{5,})/)))
+    return "https://hackerone.com/bugs?subject=user&report_id=" + m[1];
+  const g = ref.match(/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}/gi);
+  if (g) {
+    const id = g[g.length - 1].toLowerCase();
+    const repo = ghRepoOf(f);
+    return repo ? `https://github.com/${repo}/security/advisories/${id}`
+                : `https://github.com/advisories/${id}`;
+  }
+  if ((m = ref.match(/issuetracker-?(\d+)/i)))
+    return "https://issuetracker.google.com/issues/" + m[1];
+  const repo = ghRepoOf(f);
+  if ((m = ref.match(/(?:issue)\s*#(\d+)/i)) && repo)
+    return "https://github.com/" + repo + "/issues/" + m[1];
+  if ((m = ref.match(/\bPR\s*#(\d+)/)) && repo)
+    return "https://github.com/" + repo + "/pull/" + m[1];
+  return null;
+}
+/* reference span: as <a> if a link is derivable */
+function refHtml(s, f) {
+  if (!s.reference) return "";
+  const u = subLink(s, f);
+  return u ? `<a class="mono subref" href="${esc(u)}" target="_blank" rel="noopener">${esc(s.reference)} &#8599;</a>`
+           : `<span class="mono">${esc(s.reference)}</span>`;
+}
+function mdLite(s) {
+  if (s == null || s === "") return "";
+  let t = esc(String(s)).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = [];
+  let inList = false;
+  for (const raw of t.split("\n")) {
+    const m = raw.match(/^\s*[-*]\s+(.*)$/);
+    if (m) {
+      if (!inList) { out.push("<ul>"); inList = true; }
+      out.push("<li>" + m[1] + "</li>");
+    } else {
+      if (inList) { out.push("</ul>"); inList = false; }
+      if (raw.trim() !== "") out.push("<p>" + raw + "</p>");
+    }
+  }
+  if (inList) out.push("</ul>");
+  return out.join("");
+}
+function plain(s) { return String(s == null ? "" : s).replace(/`/g, ""); }
+function asText(v) {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+function fmt(n, d) { return n == null ? "" : n.toFixed(d == null ? 1 : d); }
+
+
+
+/* ---------- score composite ---------- */
+function computeScore(f) {
+  const cvss = num(f.cvss);
+  const disc = ["disc_profondeur", "disc_substrat", "disc_setup", "disc_classe"].map(k => num(f[k]));
+  const complete = disc.every(v => v != null);
+  const decouvrabilite = complete ? disc.reduce((a, b) => a + b, 0) / 4 : null;
+  const dup = num(f.risque_doublon);
+  const wf = num(f.risque_wontfix);
+  const override = num(f.score_override);
+
+  if (override != null) {
+    return { value: override, kind: "override", decouvrabilite, missing: [] };
+  }
+  if (cvss == null) {
+    return { value: null, kind: "none", decouvrabilite, missing: ["cvss"] };
+  }
+  // B4 (review 2026-12-12): the composite score is computed ONCE in
+  // findings.py (score_composite) and stamped as `score` at save time.
+  // This view only reads it; it never recomputes it.
+  const value = (typeof f.score === "number") ? f.score : null;
+  return {
+    value, kind: "stamped",
+    decouvrabilite, missing: [],
+    terms: []
+  };
+}
+
+/* ---------- index ---------- */
+let F = [], SUBS = [], REFS = [], PKEYS = [];
+let subsBy = {}, refsBy = {}, ITEMS = [], byId = {}, PROGRAMS = [], FAMILY_PRIMARY = {};
+
+function cmp(a, b) {
+  const av = a.sc.value, bv = b.sc.value;
+  if (av == null && bv != null) return 1;
+  if (bv == null && av != null) return -1;
+  if (av != null && bv != null && av !== bv) return bv - av;
+  const ac = num(a.f.cvss), bc = num(b.f.cvss);
+  if (ac == null && bc != null) return 1;
+  if (bc == null && ac != null) return -1;
+  if (ac != null && bc != null && ac !== bc) return bc - ac;
+  return String(a.f.id).localeCompare(String(b.f.id));
+}
+
+/* mirror of CLOSED_SUB_HINTS (findings.py): declared before initData() which uses it */
+const CLOSED_SUB_RE = /ferme|clos|duplicate|wontfix|informative|infeasible|spam|withdrawn|resolu|resolved|cve|co-credite|accepte|bounty/i;
+function initData() {
+  F = RAW.findings || [];
+  SUBS = RAW.submissions || [];
+  REFS = RAW.upstream_refs || [];
+  subsBy = {}; refsBy = {};
+  for (const s of SUBS) (subsBy[s.finding_id] = subsBy[s.finding_id] || []).push(s);
+  for (const r of REFS) (refsBy[r.finding_id] = refsBy[r.finding_id] || []).push(r);
+  ITEMS = F.map(f => {
+    const sc = computeScore(f);
+    const subs = subsBy[f.id] || [];
+    const refs = refsBy[f.id] || [];
+    return {
+      f, sc, subs, refs,
+      hasDup: refs.some(r => r.relation === "doublon"),
+      /* pending = submitted, no final outcome, with at least one
+         submission not closed (mirror of CLOSED_SUB_HINTS) */
+      pending: subs.length > 0 && !f.final_status &&
+               !subs.every(s => CLOSED_SUB_RE.test(s.status || "")),
+      hay: [f.id, f.titre, f.component, f.impact, f.description, f.etat_atteint,
+            f.privilege_requis, f.program, f.verdict, f.family]
+            .filter(Boolean).join(" ").toLowerCase()
+    };
+  });
+  byId = {};
+  for (const it of ITEMS) byId[it.f.id] = it;
+  FAMILY_PRIMARY = {};
+  for (const it of ITEMS) {
+    const f = it.f;
+    if (f.family && f.family_role === "primary") FAMILY_PRIMARY[f.family] = f.id;
+  }
+  const seen = new Set(RAW.programs || []);
+  for (const it of ITEMS) if (it.f.program) seen.add(it.f.program);
+  PROGRAMS = [...seen];
+  // filter key: program, except ghsa split by OSS project
+  const pcount = {};
+  for (const it of ITEMS) {
+    it.pkey = pkeyOf(it.f);
+    pcount[it.pkey] = (pcount[it.pkey] || 0) + 1;
+  }
+  const pseen = new Set();
+  for (const it of ITEMS) pseen.add(it.pkey);
+  PKEYS = [...pseen].sort((a, b) => {
+    const ag = a.startsWith("ghsa:"), bg = b.startsWith("ghsa:");
+    if (ag !== bg) return ag ? 1 : -1;              // programs first
+    if (!ag) return PROGRAMS.indexOf(a) - PROGRAMS.indexOf(b);
+    return (pcount[b] || 0) - (pcount[a] || 0);     // ghsa projects by volume
+  });
+  ITEMS.sort(cmp);
+}
+initData();
+
+/* ---------- state ---------- */
+const state = {
+  view: "board",
+  q: "",
+  pkeys: new Set(),
+  splitGhsa: false,
+  fin: "",
+  collapsed: new Set()
+};
+
+/* active filter key: merged (ghsa) or split (ghsa:project) */
+function keyOf(it) {
+  return state.splitGhsa ? it.pkey
+    : (it.pkey && it.pkey.startsWith("ghsa:") ? "ghsa" : it.pkey);
+}
+function curKeys() {
+  if (state.splitGhsa) return PKEYS;
+  const seen = new Set();
+  const out = [];
+  for (const it of ITEMS) {
+    const k = keyOf(it);
+    if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+  }
+  return out.sort((a, b) => PROGRAMS.indexOf(a) - PROGRAMS.indexOf(b));
+}
+state.pkeys = new Set(curKeys());
+
+function visible() {
+  const q = state.q.trim().toLowerCase();
+  return ITEMS.filter(it => {
+    const f = it.f;
+    if (it.pkey && !state.pkeys.has(keyOf(it))) return false;
+    if (state.fin === "open" && f.final_status) return false;
+    if (state.fin === "closed" && !f.final_status) return false;
+    if (q && !it.hay.includes(q)) return false;
+    return true;
+  });
+}
+
+/* ---------- fragments ---------- */
+function cvssBadge(c) {
+  const v = num(c);
+  if (v == null) return "";
+  const tone = v >= 9 ? "crit" : v >= 7 ? "serious" : v >= 4 ? "warn" : "mut";
+  return `<span class="b" title="CVSS ${fmt(v)}"><span class="sw" style="background:${TONE[tone]}"></span>CVSS ${fmt(v)}</span>`;
+}
+function finalBadge(fs, detail) {
+  if (!fs) return "";
+  const m = FINAL[fs] || { label: fs, tone: "mut", icon: "•" };
+  const t = detail ? ` title="${esc(detail)}"` : "";
+  return `<span class="b"${t} style="color:${TONE[m.tone]};border-color:${TONE[m.tone]}">${m.icon} ${esc(m.label)}</span>`;
+}
+function flowBadge(fl) {
+  if (!fl) return "";
+  const lbl = {toi: "yours", orpheline: "orphan: no task",
+               en_cours: "in progress: " + (fl.who || "?"),
+               en_file: "queued: " + (fl.who || "?")}[fl.state] || fl.state;
+  const tip = [fl.task ? "task " + fl.task : "", fl.why || ""].filter(Boolean).join("\n");
+  return `<span class="b flow-${esc(fl.state)}" title="${esc(tip)}">${esc(lbl)}</span>`;
+}
+function flowClass(f) { return f.flow ? " flow-" + f.flow.state : ""; }
+function cardBadges(it) {
+  const f = it.f, out = [flowBadge(f.flow)];
+  if (it.sc.value != null) {
+    out.push(`<span class="b score" title="${esc(scoreTitle(it.sc))}">${fmt(it.sc.value)}</span>`);
+  } else {
+    out.push(`<span class="b plain" title="no cvss or score_override">unscored</span>`);
+  }
+  out.push(cvssBadge(f.cvss));
+  out.push(finalBadge(f.final_status, f.final_detail));
+  out.push(dupFateBadge(it));
+  if (f.family_role === "instance") {
+    const p = FAMILY_PRIMARY[f.family];
+    out.push(`<span class="b" title="instance of family '${esc(f.family || "")}" : covered by ${esc(p || "?")}'s bundle report - DO NOT submit alone">fam -&gt; ${esc(p || f.family || "?")}</span>`);
+  } else if (f.family_role === "primary" && f.family) {
+    const mem = f.family_members || [];
+    const lbl = mem.length
+      ? `fam: ${esc(f.family)} (${mem.length})`
+      : `fam: ${esc(f.family)}`;
+    const det = mem.length
+      ? mem.map(m => `${m.id} [${m.status || "?"}]`).join("\n")
+      : "covers the instances tagged fam -> ...";
+    out.push(`<span class="b" title="primary report of family '${esc(f.family)}' : instances are not submitted alone&#10;${esc(det)}">${lbl}</span>`);
+  }
+  if (it.subs.length) {
+    const refs = it.subs.map(s => s.reference).filter(Boolean).join(", ");
+    out.push(`<span class="b" title="${esc(refs || "submitted")}">submitted ${it.subs.length}${it.pending ? ", pending" : ""}</span>`);
+  }
+  if (it.refs.length) {
+    const cls = it.hasDup ? "b dup" : "b";
+    const lbl = it.hasDup ? "known duplicate" : "upstream " + it.refs.length;
+    out.push(`<span class="${cls}" title="${esc(it.refs.map(r => r.url + " (" + r.relation + ")").join(", "))}">${esc(lbl)}</span>`);
+  }
+  if (f.is_novel === true) out.push(`<span class="b plain" title="novel vs known upstream">novel</span>`);
+  return out.filter(Boolean).join("");
+}
+function scoreTitle(sc) {
+  if (sc.kind === "override") return "score_override: " + fmt(sc.value);
+  if (sc.kind === "partiel") return "partial score (missing: " + sc.missing.join(", ") + ")";
+  return "score computed once by findings.py (score_composite): 3*cvss - 1.5*dup - 3.5*wontfix - 2*discoverability, -100 burial if wontfix>=3 or dup>=3; score_override wins";
+}
+function cardHtml(it) {
+  const f = it.f;
+  return `<button class="card${flowClass(f)}" data-id="${esc(f.id)}" style="--pc:${progColor(f.program)}">
+    <div class="cid mono">${esc(f.id)}</div>
+    <div class="ctitle">${esc(plain(f.titre))}</div>
+    ${f.component ? `<div class="ccomp" title="${esc(plain(f.component))}">${esc(plain(f.component))}</div>` : ""}
+    <div class="badges">${cardBadges(it)}</div>
+  </button>`;
+}
+function rowHtml(it) {
+  const f = it.f;
+  return `<button class="row${flowClass(f)}" data-id="${esc(f.id)}" style="--pc:${progColor(f.program)}">
+    <div class="main">
+      <div class="cid mono">${esc(f.id)} · ${esc(pkeyLabel(it.pkey))}</div>
+      <div class="rtitle">${esc(plain(f.titre))}</div>
+      <div class="badges">${cardBadges(it)}</div>
+    </div>
+  </button>`;
+}
+
+/* ---------- views ---------- */
+/* dedicated tab "in test" - claims spotted/admitted +
+   findings candidat/contre_expertise, INCLUDING program=public not submitted, excluded
+   from the board (that is why they were invisible before). */
+function renderEnTest() {
+  const ect = RAW.en_cours_test || [];
+  document.getElementById("entest").innerHTML =
+    `<p class="hint">Claims under audit/repro (spotted, admitted) + findings in test (candidat, contre-expertise), including outside the board. ${ect.length} entries, sorted by score.</p>` +
+    (ect.length ? `<div class="rowlist">` + ect.map(x => {
+      const score = (x.score ?? "") !== "" ? `score ${x.score}` : "no score";
+      return `<div class="row flow-en_cours">
+        <div class="main">
+          <div class="cid mono">${esc(x.kind)} · ${esc(x.id)}</div>
+          <div class="rtitle">${esc(plain(x.titre || ""))}</div>
+          <div class="badges"><span class="b flow-en_cours">${esc(x.status || "")}</span><span class="b">${esc(score)}</span>${x.program ? `<span class="b">${esc(x.program)}</span>` : ""}${x.repo ? `<span class="b">${esc(x.repo)}</span>` : ""}</div>
+        </div>
+      </div>`;
+    }).join("") + `</div>` : `<div class="empty">Nothing in test.</div>`);
+}
+
+function renderBoard(items) {
+  const buckets = new Map(COLUMNS.map(([k]) => [k, []]));
+  const other = [];
+  for (const it of items) {
+    const s = colKey(it);
+    if (buckets.has(s)) buckets.get(s).push(it);
+    else other.push(it);
+  }
+  const cols = COLUMNS.map(([k, label]) => [k, label, buckets.get(k)]);
+  if (other.length) cols.push(["__other__", "Other", other]);
+
+  document.getElementById("board").innerHTML = cols.map(([k, label, arr]) => {
+    const col = state.collapsed.has(k) ? "col collapsed" : "col";
+    return `<div class="${col}">
+      <div class="col-head">
+        <button class="btn" data-col="${esc(k)}" title="Collapse" style="padding:2px 6px">${state.collapsed.has(k) ? "+" : "-"}</button>
+        <span class="name">${esc(label)}</span>
+        <span class="n">${arr.length}</span>
+      </div>
+      <div class="cards">${arr.length ? arr.map(cardHtml).join("") : `<div class="col-empty">empty</div>`}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderTodo(items) {
+  const arr = items.filter(todoItem);
+  document.getElementById("todo").innerHTML =
+    `<p class="hint">"What to do" queue: findings in validation (counter-expertise, rapport, draft) or ready, sorted by composite score.</p>` +
+    (arr.length ? `<div class="rowlist">${arr.map(rowHtml).join("")}</div>`
+                : `<div class="empty">Nothing in these four states with the current filters.</div>`);
+}
+
+function renderHuman() {
+  const g = RAW.human_gate || {};
+  const bloque = g.queue_bloque || [];
+  const infra = g.claims_infra || [];
+  const holds = g.findings_hold || [];
+  const creds = g.findings_creds || [];
+  const orph = g.findings_orphan || [];
+  const orphRows = orph.map(f =>
+    `<div class="row flow-orpheline"><div class="main">
+       <div class="cid mono">${esc(f.id || "")}</div>
+       <div class="rtitle">${esc(f.titre || "")}</div>
+       <div class="badges">
+         <span class="b flow-orpheline" title="active status with no a_faire, en_cours or blocked task">orphan</span>
+         <span class="b" title="current status (stays in its column)">${esc(f.status || "")}</span>
+         ${f.cvss ? `<span class="b" title="CVSS">${esc(String(f.cvss))}</span>` : ""}
+         ${f.program ? `<span class="b">${esc(f.program)}</span>` : ""}
+       </div>
+     </div></div>`);
+  const credRows = creds.map(f =>
+    `<div class="row"><div class="main">
+       <div class="cid mono">${esc(f.id || "")}</div>
+       <div class="rtitle">${esc(f.titre || "")}</div>
+       <div class="badges">
+         <span class="b" title="waiting for creds/env the human can provision">creds</span>
+         <span class="b" title="current status (stays in its column)">${esc(f.status || "")}</span>
+         ${f.cvss ? `<span class="b" title="CVSS">${esc(String(f.cvss))}</span>` : ""}
+         ${f.program ? `<span class="b">${esc(f.program)}</span>` : ""}
+       </div>
+       <div class="rtitle" style="white-space:normal;font-weight:400;color:var(--muted)">&#8250; ${esc(f.blocked_on || "")}</div>
+     </div></div>`);
+  const holdRows = holds.map(f =>
+    `<div class="row"><div class="main">
+       <div class="cid mono">${esc(f.id || "")}</div>
+       <div class="rtitle">${esc(f.titre || "")}</div>
+       <div class="badges">
+         <span class="b" title="explicit human hold">hold</span>
+         ${f.cvss ? `<span class="b" title="CVSS">${esc(String(f.cvss))}</span>` : ""}
+         ${f.program ? `<span class="b">${esc(f.program)}</span>` : ""}
+       </div>
+       <div class="rtitle" style="white-space:normal;font-weight:400;color:var(--muted)">&#8250; ${esc(f.blocked_on || "")}</div>
+     </div></div>`);
+  const gateRows = bloque.map(t =>
+    `<div class="row"><div class="main">
+       <div class="cid mono">${esc(t.id || "")}</div>
+       <div class="rtitle">${esc(t.titre || "")}</div>
+       <div class="badges">
+         <span class="b" title="decision required">bloque</span>
+         <span class="b" title="type/lane of the task">${esc(t.type || "r1")}</span>
+         ${t.updated_at ? `<span class="b">${esc(String(t.updated_at).slice(0, 10))}</span>` : ""}
+       </div>
+       ${t.question ? `<div class="rtitle" style="white-space:normal;font-weight:400;color:var(--muted)">&#8250; ${esc(t.question)}</div>` : ""}
+     </div></div>`);
+  const rowClaim = c =>
+    `<div class="row"><div class="main">
+       <div class="cid mono">${esc(c.id || "")}</div>
+       <div class="rtitle">${esc(c.titre || "")}</div>
+       <div class="badges">
+         <span class="b" title="dormancy reason">${esc(c.death_reason || "")}</span>
+         ${c.ceiling_cvss ? `<span class="b" title="estimated CVSS ceiling">ceil ${esc(String(c.ceiling_cvss))}</span>` : ""}
+         ${c.program ? `<span class="b">${esc(c.program)}</span>` : ""}
+       </div>
+       ${c.component ? `<div class="rtitle" style="white-space:normal;font-weight:400;color:var(--muted)">${esc(String(c.component).slice(0, 180))}</div>` : ""}
+     </div></div>`;
+  // distinguish a true infra block (needs-infra /
+  // revive_on infra-available, a resource only the human provides)
+  // from merely config-dependent claims (revivable locally by
+  // simulating the config).
+  const needsInfra = infra.filter(c => c.death_reason === "needs-infra");
+  const configDep = infra.filter(c => c.death_reason !== "needs-infra");
+  const infraRows = configDep.map(rowClaim);
+  const needsInfraRows = needsInfra.map(rowClaim);
+  // a section with 0 entries disappears entirely (hint
+  // included); the holds go at the very bottom of the tab.
+  const section = (hint, rows, emptyText) =>
+    rows.length ? `<p class="hint" style="margin-top:18px">${hint}</p><div class="rowlist">${rows.join("")}</div>` : "";
+  document.getElementById("human").innerHTML =
+    `<p class="hint">What awaits human action: blocking questions from the task queue,
+     orphan findings, then dormant claims (config-dependent, revivable locally,
+     or needs-infra which require a real resource: cloud creds, VM, specific deployment),
+     and finally findings parked by the human.</p>` +
+    (bloque.length ? `<div class="rowlist">${gateRows.join("")}</div>`
+                   : `<div class="empty">No blocked tasks.</div>`) +
+    section(`Orphan findings (${orph.length}): active status but no
+     task queued, in progress or blocked, nothing will move them forward. Decide: queue the follow-up
+     (<code>queue.py add</code>), change the status, or put them to sleep.`, orphRows) +
+    section(`Active findings waiting for human creds/env (${creds.length}) -
+     not parked: they resume as soon as the env is provided (<code>findings.py unset blocked_on</code>).`, credRows) +
+    section(`Dormant config-dependent claims (${configDep.length}) -
+     revivable locally by simulating the config, no infra needed (<code>claims.py revive</code>).`, infraRows) +
+    section(`Claims waiting for a resource only the human can provide - real infra/env (${needsInfra.length}) -
+     revive them when the resource exists (<code>claims.py revive</code>).`, needsInfraRows) +
+    section(`Findings parked by the human (${holds.length}) -
+     resume when the condition is lifted (<code>findings.py set status=...</code>).`, holdRows);
+}
+
+function renderChains() {
+  const cc = RAW.chain_candidates || {};
+  const chains = (cc.chains || []).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+  document.getElementById("n-chains").textContent = chains.length;
+  const rows = chains.map(ch => {
+    const steps = (ch.steps || []).map(s =>
+      `<span class="b" title="claim ${esc(s.claim || "")} (${esc(s.status || "")})">${esc(s.primitive || "")}: ${esc(s.claim || "")}</span>`
+    ).join(" ");
+    const ver = ch.verification && ch.verification.verdict
+      ? `<span class="b" title="auto-verify by watch-chains.py">${esc(ch.verification.verdict)}</span>` : "";
+    return `<div class="row"><div class="main">
+      <div class="cid mono">${esc(ch.id || "")}</div>
+      <div class="rtitle">${esc(ch.boundary || ch.rule || "")}</div>
+      <div class="badges">
+        <span class="b" title="chain score">${esc(String(ch.score != null ? ch.score.toFixed(1) : "?"))}</span>
+        ${ver}
+        ${steps}
+      </div>
+    </div></div>`;
+  });
+  document.getElementById("chains").innerHTML =
+    `<p class="hint">Claim chains detected by <code>watch-chains.py</code> (data/export/chain-candidates.json). Candidates only - revive stays a human/agent decision.</p>` +
+    (rows.length ? `<div class="rowlist">${rows.join("")}</div>`
+                  : `<div class="empty">No chain candidates yet. Run <code>python3 harness/scripts/watch-chains.py</code>.</div>`);
+}
+
+function renderWatch(items) {
+  const keep = new Set(items.map(it => it.f.id));
+  const open = REFS.filter(r => keep.has(r.finding_id) && r.status !== "fixed" && r.status !== "closed");
+  const groups = {};
+  for (const r of open) (groups[r.finding_id] = groups[r.finding_id] || []).push(r);
+  const ids = Object.keys(groups);
+  document.getElementById("watch").innerHTML =
+    `<p class="hint">Unresolved upstream references (status other than fixed/closed).</p>` +
+    (ids.length ? `<div class="rowlist">` + ids.map(id => {
+      const it = byId[id];
+      const refs = groups[id].map(r =>
+        `<span class="b${r.relation === "doublon" ? " dup" : ""}" title="${esc(r.notes || "")}">${esc(r.kind)} ${esc(r.url)} · ${esc(r.relation)}${r.status ? " · " + esc(r.status) : ""}</span>`
+      ).join("");
+      return `<button class="row" data-id="${esc(id)}" style="--pc:${progColor(it ? it.f.program : "")}">
+        <div class="main">
+          <div class="cid mono">${esc(id)}</div>
+          <div class="rtitle">${esc(it ? it.f.titre : "(unknown finding)")}</div>
+          <div class="badges">${refs}</div>
+        </div></button>`;
+    }).join("") + `</div>` : `<div class="empty">No open upstream references.</div>`);
+}
+
+function renderStats(items) {
+  const rows = curKeys().map(p => {
+    const arr = items.filter(it => keyOf(it) === p);
+    const subs = arr.flatMap(it => it.subs);
+    const fin = {};
+    for (const it of arr) if (it.f.final_status) fin[it.f.final_status] = (fin[it.f.final_status] || 0) + 1;
+    return {
+      p, total: arr.length,
+      soumis: arr.filter(it => it.subs.length || it.f.submitted).length,
+      attente: arr.filter(it => it.pending).length,
+      accepted: fin.accepted || 0,
+      duplicate: fin.duplicate || 0,
+      wontfix: fin.wontfix || 0,
+      informative: fin.informative || 0,
+      bounty: arr.reduce((a, it) => a + (num(it.f.bounty) || 0), 0),
+      subsN: subs.length
+    };
+  }).filter(r => r.total > 0).sort((a, b) => b.total - a.total);
+
+  const max = Math.max(1, ...rows.map(r => r.total));
+  const bars = rows.map(r =>
+    `<div class="barrow">
+      <span class="lab">${esc(pkeyLabel(r.p))}</span>
+      <span class="bartrack"><span class="bar" style="width:${(r.total / max * 100).toFixed(1)}%;--pc:${progColor(r.p)}"></span></span>
+      <span class="val">${r.total}</span>
+    </div>`).join("");
+
+  const tot = k => rows.reduce((a, r) => a + r[k], 0);
+  const table = `<table class="stats">
+    <thead><tr><th>Program / project</th><th>Findings</th><th>Submitted</th><th>Pending</th>
+    <th>accepted</th><th>duplicate</th><th>wontfix</th><th>informative</th><th>Bounty</th></tr></thead>
+    <tbody>${rows.map(r => `<tr>
+      <td>${esc(r.p.startsWith("ghsa:") ? "GHSA / " + r.p.slice(5) : (PROGRAM_LABEL[r.p] || r.p))}</td><td>${r.total}</td><td>${r.soumis}</td><td>${r.attente}</td>
+      <td>${r.accepted}</td><td>${r.duplicate}</td><td>${r.wontfix}</td><td>${r.informative}</td>
+      <td>${r.bounty ? r.bounty.toFixed(0) : "-"}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td>Total</td><td>${tot("total")}</td><td>${tot("soumis")}</td><td>${tot("attente")}</td>
+      <td>${tot("accepted")}</td><td>${tot("duplicate")}</td><td>${tot("wontfix")}</td>
+      <td>${tot("informative")}</td><td>${tot("bounty") ? tot("bounty").toFixed(0) : "-"}</td></tr></tfoot>
+  </table>`;
+
+  const scored = items.filter(it => it.sc.value != null).length;
+
+  const sev = { crit: 0, high: 0, med: 0, low: 0, none: 0 };
+  for (const it of items) {
+    const v = num(it.f.cvss);
+    if (v == null) sev.none++;
+    else if (v >= 9) sev.crit++;
+    else if (v >= 7) sev.high++;
+    else if (v >= 4) sev.med++;
+    else sev.low++;
+  }
+  const sevTiles = [
+    ["Critical", sev.crit, "9.0 - 10", TONE.crit],
+    ["High", sev.high, "7.0 - 8.9", TONE.serious],
+    ["Medium", sev.med, "4.0 - 6.9", TONE.warn],
+    ["Low", sev.low, "0.1 - 3.9", TONE.mut]
+  ].map(([l, v, s, c]) =>
+    `<div class="tile"><div class="label"><span class="sw" style="background:${c};display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px"></span>${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`
+  ).join("");
+
+  const usageHint = RAW.usage
+    ? `<p class="hint">Scope: ${RAW.projects_scanned || "?"} distinct projects. ` +
+      `Worker usage (${RAW.usage.sessions} entries` +
+      (RAW.usage.estimated_sessions ? `, ${RAW.usage.estimated_sessions} estimated` : "") +
+      `): ${fmtTok(RAW.usage.input_tokens || 0)} input · ` +
+      `${fmtTok(RAW.usage.output_tokens || 0)} output · ` +
+      `${fmtTok(RAW.usage.reasoning_tokens || 0)} reasoning · ` +
+      `${fmtTok(RAW.usage.cached_input_tokens || 0)} cached` +
+      (RAW.usage.cost_usd != null ? ` · $${Number(RAW.usage.cost_usd).toFixed(2)} known cost` : "") +
+      `.</p>` +
+      (RAW.usage.by_runtime
+        ? `<p class="hint">By runtime: ` +
+          Object.entries(RAW.usage.by_runtime)
+            .sort((a, b) => (b[1].input_tokens + b[1].output_tokens) - (a[1].input_tokens + a[1].output_tokens))
+            .map(([k, v]) => `${k} ${fmtTok((v.input_tokens || 0) + (v.output_tokens || 0))} (${v.sessions})`)
+            .join(" · ") + `.</p>`
+        : "")
+    : "";
+
+  document.getElementById("stats").innerHTML =
+    `<div class="section-title">Findings by program / project</div>${bars}
+     <div class="section-title">Detail</div>${table}
+     <div class="section-title">CVSS severity</div><div class="tiles" style="padding:0">${sevTiles}</div>
+     <p class="hint" style="margin-top:14px">${scored} findings out of ${items.length} have a composite score${sev.none ? ` ; ${sev.none} without CVSS` : ""}.</p>${usageHint}`;
+}
+
+
+/* ---------- tiles: retired (big numbers judged not useful) -
+   only the "waiting for the human" strip is kept. ---------- */
+function renderTiles(items) {
+  const gate = RAW.human_gate || {};
+  // "Waiting for the human" strip: blocking questions + claims
+  // grouped by expected resource (chips with ids in tooltip).
+  const qs = (gate.queue_bloque || []).map(t =>
+    `<span class="b" title="${esc(t.question || t.titre || "")}">&#8250; ${esc(t.id)}</span>`);
+  const grps = Object.entries(gate.groups || {}).sort((a, b) => b[1].length - a[1].length)
+    .map(([g, ids]) =>
+      `<span class="b" title="${esc(ids.join("\n"))}">${esc(g)} <b>${ids.length}</b></span>`);
+  const orphs = (gate.findings_orphan || []).map(f =>
+    `<span class="b flow-orpheline" title="${esc((f.titre || "") + " (" + (f.status || "") + ")")}">&#8250; ${esc(f.id)}</span>`);
+  document.getElementById("humangate").innerHTML =
+    qs.length + grps.length + orphs.length === 0 ? "" :
+    `<div class="gate">
+      <span class="gate-label">Human:</span>
+      ${qs.length ? `<span class="gate-kind">questions</span> ${qs.join("")}` : ""}
+      ${grps.length ? `<span class="gate-kind">expected infra/env</span> ${grps.join("")}` : ""}
+      ${orphs.length ? `<span class="gate-kind">orphans</span> ${orphs.join("")}` : ""}
+    </div>`;
+}
+
+/* ---------- drawer ---------- */
+const FIELDS = [
+  ["component", "Component"],
+  ["version_env", "Version / environment"],
+  ["configuration_necessaire", "Required configuration"],
+  ["privilege_requis", "Required privilege"],
+  ["impact", "Impact"],
+  ["etat_atteint", "State reached"],
+  ["verdict", "Counter-expertise verdict"],
+  ["reserve", "Reservation"],
+  ["chainage", "Chaining"],
+  ["gives", "Gives"],
+  ["needs", "Needs"],
+  ["description", "Description"],
+  ["poc_path", "PoC"],
+  ["report_path", "Report"],
+  ["audit", "Originating audit"],
+  ["final_detail", "Outcome detail"]
+];
+function field(k, v) {
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "";
+  const isPath = k === "poc_path" || k === "report_path";
+  const body = isPath ? `<code>${esc(asText(v))}</code>` : mdLite(asText(v));
+  const label = FIELDS.find(([kk]) => kk === k)[1];
+  return `<div class="dfield"><div class="k">${esc(label)}</div><div class="v">${body}</div></div>`;
+}
+/* replaceState under file://: Safari logs "Unsafe attempt to load URL"
+   (unique origin per file) before raising SecurityError -> skip directly */
+function setHashFrag(frag) {
+  if (location.protocol === "file:") return;
+  try { history.replaceState(null, "", frag); } catch (e) {}
+}
+function openDrawer(id) {
+  const it = byId[id];
+  if (!it) return;
+  const f = it.f;
+  const sc = it.sc;
+
+  let scoreBlock = "";
+  if (sc.kind === "override") {
+    scoreBlock = `<div class="formula"><div class="t tot"><span>score_override</span><span>${fmt(sc.value)}</span></div></div>`;
+  } else if (sc.terms) {
+    scoreBlock = `<div class="formula">` +
+      sc.terms.map(([l, v]) => `<div class="t"><span>${esc(l)}</span><span>${fmt(v, 2)}</span></div>`).join("") +
+      `<div class="t tot"><span>composite score</span><span>${fmt(sc.value, 2)}</span></div>` +
+      (sc.missing.length ? `<div style="margin-top:6px">Missing components: ${esc(sc.missing.join(", "))} (counted as 0).</div>` : "") +
+      `</div>`;
+  } else {
+    scoreBlock = `<div class="formula">Unscored: neither <code>cvss</code> nor <code>score_override</code>.</div>`;
+  }
+
+  const subs = it.subs.length ? it.subs.map(s => `<div class="sub-item">
+      <div class="line1">
+        <span class="b"><span class="sw" style="background:${progColor(s.program)}"></span>${esc(progLabel(s.program))}</span>
+        ${s.via ? `<span class="b">via ${esc(s.via)}</span>` : ""}
+        ${refHtml(s, f)}
+        ${s.submitted_at ? `<span style="color:var(--muted)">${esc(s.submitted_at)}</span>` : ""}
+        ${s.duplicate_of ? `<span class="b dupof-${dupTone(s.duplicate_of_status)}" title="duplicate of ${esc(s.duplicate_of)} (original status: ${esc(s.duplicate_of_status || 'unknown')})">dup> ${esc(s.duplicate_of)} · ${esc(s.duplicate_of_status || '?')}</span>` : ""}
+      </div>
+      ${s.status ? `<div class="notes">${esc(s.status)}</div>` : ""}
+      ${s.notes ? `<div class="notes">${mdLite(s.notes)}</div>` : ""}
+    </div>`).join("") : `<div class="formula">No submissions.</div>`;
+
+  const refs = it.refs.length ? it.refs.map(r => `<div class="sub-item">
+      <div class="line1">
+        <span class="b${r.relation === "doublon" ? " dup" : ""}">${esc(r.relation || "")}</span>
+        ${r.url && /^https?:\/\//.test(r.url) ? `<a class="mono subref" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)} &#8599;</a>` : `<span class="mono">${esc(r.url || "")}</span>`}
+        <span style="color:var(--muted)">${esc(r.kind || "")}${r.status ? " · " + esc(r.status) : ""}</span>
+      </div>
+      ${r.notes ? `<div class="notes">${mdLite(r.notes)}</div>` : ""}
+    </div>`).join("") : "";
+
+  const meta = [
+    f.status ? `<span class="b">${esc((COLUMNS.find(c => c[0] === colKey(it)) || [null, f.status])[1])}</span>` : "",
+    `<span class="b"><span class="sw" style="background:${progColor(f.program)}"></span>${esc(pkeyLabel(it.pkey))}</span>`,
+    f.wave ? `<span class="b">wave ${esc(f.wave)}</span>` : "",
+    cvssBadge(f.cvss),
+    finalBadge(f.final_status, f.final_detail),
+    dupFateBadge(it),
+    f.repro_kind ? `<span class="b">repro ${esc(f.repro_kind)}</span>` : "",
+    f.is_novel === true ? `<span class="b">novel</span>` : "",
+    f.created_at ? `<span class="b plain">created ${esc(f.created_at)}</span>` : "",
+    f.updated_at ? `<span class="b plain">updated ${esc(f.updated_at)}</span>` : ""
+  ].filter(Boolean).join("");
+
+  document.getElementById("drawer").innerHTML = `
+    <button class="btn dclose" id="dclose" type="button">Close (Esc)</button>
+    <div class="did mono">${esc(f.id)}</div>
+    <h2>${esc(f.titre || "")}</h2>
+    <div class="badges">${meta}</div>
+    ${f.cvss_vector ? `<div class="dfield"><div class="k">CVSS vector</div><div class="v"><code>${esc(f.cvss_vector)}</code></div></div>` : ""}
+    <div class="drule"></div>
+    <div class="dfield"><div class="k">Composite score</div><div class="v">${scoreBlock}</div></div>
+    ${FIELDS.map(([k]) => field(k, f[k])).join("")}
+    <div class="drule"></div>
+    <div class="dfield"><div class="k">Submissions (${it.subs.length})</div><div class="v">${subs}</div></div>
+    ${refs ? `<div class="dfield"><div class="k">Upstream (${it.refs.length})</div><div class="v">${refs}</div></div>` : ""}
+  `;
+  document.getElementById("drawer").hidden = false;
+  document.getElementById("backdrop").hidden = false;
+  document.getElementById("dclose").focus();
+  setHashFrag("#" + encodeURIComponent(f.id));
+}
+function closeDrawer() {
+  document.getElementById("drawer").hidden = true;
+  document.getElementById("backdrop").hidden = true;
+  setHashFrag(location.pathname + location.search);
+}
+
+/* ---------- global render ---------- */
+function render() {
+  const items = visible();
+  renderTiles(items);
+  document.getElementById("n-board").textContent = items.length;
+  document.getElementById("n-entest").textContent = (RAW.en_cours_test || []).length;
+  document.getElementById("n-todo").textContent = items.filter(todoItem).length;
+  const keep = new Set(items.map(it => it.f.id));
+  document.getElementById("n-watch").textContent =
+    new Set(REFS.filter(r => keep.has(r.finding_id) && r.status !== "fixed" && r.status !== "closed")
+      .map(r => r.finding_id)).size;
+  const _gate = RAW.human_gate || {};
+  document.getElementById("n-human").textContent =
+    (_gate.queue_bloque || []).length + (_gate.claims_infra || []).length
+    + (_gate.findings_creds || []).length + (_gate.findings_orphan || []).length;
+  document.getElementById("matchinfo").textContent =
+    items.length === ITEMS.length ? "" : `${items.length} / ${ITEMS.length} findings`;
+
+  renderBoard(items);
+  renderEnTest();
+  renderHuman();
+  renderTodo(items);
+  renderWatch(items);
+  renderChains();
+  renderStats(items);
+
+  for (const el of document.querySelectorAll(".view")) el.classList.remove("on");
+  document.getElementById("view-" + state.view).classList.add("on");
+  for (const t of document.querySelectorAll(".tab"))
+    t.setAttribute("aria-selected", String(t.dataset.view === state.view));
+
+  for (const c of document.querySelectorAll("#progchips .chip")) {
+    const on = state.pkeys.has(c.dataset.prog);
+    c.setAttribute("aria-pressed", String(on));
+    c.classList.toggle("off", !on);
+  }
+}
+
+function buildChips() {
+  const counts = {};
+  for (const it of ITEMS) {
+    const k = keyOf(it);
+    if (k) counts[k] = (counts[k] || 0) + 1;
+  }
+  document.getElementById("progchips").innerHTML = curKeys().map(p =>
+    `<button class="chip" type="button" data-prog="${esc(p)}" title="${esc(p.startsWith("ghsa:") ? "GHSA / " + p.slice(5) : (PROGRAM_LABEL[p] || p))}" style="--dot:${progColor(p)}">
+      <span class="dot"></span>${esc(pkeyLabel(p))} <span class="n">${counts[p] || 0}</span>
+    </button>`).join("");
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", e => {
+  const card = e.target.closest("[data-id]");
+  if (card) { openDrawer(card.dataset.id); return; }
+  const tab = e.target.closest(".tab");
+  if (tab) { state.view = tab.dataset.view; render(); return; }
+  const chip = e.target.closest("[data-prog]");
+  if (chip) {
+    const p = chip.dataset.prog;
+    const keys = curKeys();
+    if (state.pkeys.size === keys.length) {
+      state.pkeys = new Set([p]);
+    } else if (state.pkeys.has(p)) {
+      state.pkeys.delete(p);
+      if (!state.pkeys.size) state.pkeys = new Set(keys);
+    } else {
+      state.pkeys.add(p);
+    }
+    render(); return;
+  }
+  const col = e.target.closest("[data-col]");
+  if (col) {
+    const k = col.dataset.col;
+    if (state.collapsed.has(k)) state.collapsed.delete(k); else state.collapsed.add(k);
+    render(); return;
+  }
+  if (e.target.closest("#backdrop") || e.target.closest("#dclose")) closeDrawer();
+});
+document.getElementById("q").addEventListener("input", e => { state.q = e.target.value; render(); });
+document.getElementById("fin").addEventListener("change", e => { state.fin = e.target.value; render(); });
+document.getElementById("splitghsa").addEventListener("click", () => {
+  state.splitGhsa = !state.splitGhsa;
+  state.pkeys = new Set(curKeys());
+  document.getElementById("splitghsa").setAttribute("aria-pressed", String(state.splitGhsa));
+  buildChips();
+  render();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeDrawer();
+  if (e.key === "/" && document.activeElement !== document.getElementById("q")) {
+    e.preventDefault(); document.getElementById("q").focus();
+  }
+});
+document.getElementById("theme").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  const next = cur === "dark" ? "light" : cur === "light" ? "dark" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("kanban-theme", next); } catch (e) {}
+});
+try {
+  const t = localStorage.getItem("kanban-theme");
+  if (t) document.documentElement.setAttribute("data-theme", t);
+} catch (e) {}
+
+/* ---------- boot ---------- */
+document.getElementById("gen").textContent =
+  `${F.length} findings · ${SUBS.length} submissions` +
+  (RAW.projects_scanned ? ` · ${RAW.projects_scanned} projects` : "") +
+  (RAW.usage ? ` · ${fmtTok((RAW.usage.input_tokens || 0) + (RAW.usage.output_tokens || 0))} tokens` : "") +
+  ` · generated on ${RAW.generated_at || "?"}` +
+  (RAW.excluded_count ? ` · ${RAW.excluded_count} non-security excluded` : "");
+(() => {
+  const n = {};
+  for (const it of ITEMS) {
+    const s = colKey(it);
+    n[s] = (n[s] || 0) + 1;
+  }
+  for (const [k] of COLUMNS) if (!n[k]) state.collapsed.add(k);
+})();
+buildChips();
+document.body.insertAdjacentHTML("beforeend",
+  `<div class="backdrop" id="backdrop" hidden></div><aside class="drawer" id="drawer" hidden></aside>`);
+render();
+if (location.hash) {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (byId[id]) openDrawer(id);
+}
+</script>
+</body>
+</html>

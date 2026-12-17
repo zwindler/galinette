@@ -1,0 +1,45 @@
+# generated views except kanban.html (regenerated on commit by the hook)
+data/export/kanban.md
+# consumer-local files (copied from the examples at quickstart)
+harness.yaml
+AGENTS.md
+# personal scripts: put them here (never committed, never scanned by CI)
+harness/scripts/local/
+# local artifacts
+__pycache__/
+*.log
+*.tmp
+data/tmp*.tmp
+data/worker-notices.jsonl
+data/worker-notices.cursor
+data/worker-notices.lock
+data/runs/
+scratch/
+# task/test prompts dropped in the workspace (never committed)
+prompt.md
+*-prompt.md
+# secrets and credentials, NEVER committed
+*token*.json
+*token*.txt
+*token*.yaml
+*token*.yml
+*token*.env
+*token-file*
+*.key
+*.pem
+.env
+# private reports and sensitive evidence (convention: private-reports/)
+private-reports/*/repro/captured-*.txt
+private-reports/*/repro/*-kubeconfig.yaml
+data/**/*.lock
+
+# generated usage ledger (may contain private session titles/paths; keep local unless you choose to commit)
+data/usage/usage.csv
+data/usage/usage-summary.json
+data/usage/COVERAGE.md
+data/usage/coverage-notes.md
+data/usage/channels.json
+data/usage/sources/
+data/devin-usage.csv
+data/stats/openrouter-activity.csv
+.scrub-patterns
