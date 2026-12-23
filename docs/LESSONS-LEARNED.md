@@ -54,17 +54,13 @@ program names, no target repos, no finding ids.
 
 ## Cost and model selection
 
-- Do not put premium models (e.g. GLM 5.4) on CE/audit lanes without checking the effective
-  metered billing first. A brief GLM 5.4 CE run cost $17.39 billed (28.9% of quota) for 116
-  requests against a $4.35 API-equivalent: OpenCode Go metered it at roughly 4x the API price.
-- Keep the primary audit lane on DeepSeek V4.1 Flash 1214 (best quality/price ratio); use a
-  cheaper non-DeepSeek model such as GLM 5.3 Flash (or GLM 5.3 non-flash) for CE, where strictness
-  is traded against cost. In the same brief period: DeepSeek V4.1 Flash 1214 handled 5,815
-  requests, GLM 5.3 Flash 39 and GPT-6 Luna 81; total $27.69 billed, 46.0% of quota.
-- Consumption is overwhelmingly cached reads (92.23% cached read, 7.33% fresh input, 0.43% output,
-  0.01% reasoning, ~0% cache write on our 3,020-record usage base), so optimize for read/cache
-  quota and subscription limits, not output-token price. Provider quotas are often shared across
-  models of one subscription: configure fallbacks on another provider/free model.
+- Check the effective metered billing before putting premium models on CE/audit lanes:
+  subscription metering can differ sharply from API list price.
+- Use a strong default audit model and a cheaper model from a different family for CE
+  (the `ce_author != author` invariant still applies); trade CE strictness against cost.
+- Workloads are dominated by cached/read context: optimize for cache/read quota and
+  subscription limits, not output-token pricing. Provider quotas are often shared across
+  models of one subscription, so configure fallbacks on another provider or free model.
 
 ## Process
 
